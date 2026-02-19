@@ -1,64 +1,182 @@
-# NC Voter Turnout 🗳️
+# NC Voter Turnout 
 
-This repository builds county-level demographic turnout tables for North Carolina from publicly available voter data provided by the North Carolina State Board of Elections. It also includes a small React/Vite web app that visualizes turnout by county and allows filtering by demographic characteristics.
+County-level demographic turnout tables for North Carolina elections, built from publicly available data from the North Carolina State Board of Elections.
 
-The project uses a combination of:
-- statewide voter history statistics (counts of voters who participated in each election), and
-- historical voter registration statistics (counts of registered voters at the time of each election).
+🔗 **Live Demo:** https://nc-voter-turnout.vercel.app/
 
-Together, these datasets make it possible to calculate realistic historical turnout rates by race, ethnicity, gender, age group, and party registration—defined as the share of registered voters who participated in a given election.
+This project:
+
+- Joins statewide voter history and voter registration records using SQL
+- Aggregates ballots cast by county and demographic group
+- Calculates turnout rates using historical registration totals
+- Serves the results to a small React + Vite web app for interactive exploration
+
+It is designed as a reproducible data pipeline + lightweight frontend for analyzing turnout disparities across demographic groups.
 
 ---
 
-## Quickstart ✅
+## What This Project Does
 
-Prerequisites:
+For a given election, this repository uses SQL queries in a Python script tables of:
 
-- Python 3.9+ with the `duckdb` package (pip install duckdb)
-- Node 18+ and npm (or yarn) for the web app
+- Total ballots cast  
+- Total registered voters  
+- Turnout rate  
 
-Build turnout for a single election (example):
+Grouped by:
 
-```bash
+- County  
+- Race  
+- Gender  
+- Ethnicity  
+- Party  
+
+Turnout is calculated as:
+
+```
+Turnout = (Ballots Cast by Group) / (Registered Voters in Group at Time of Election)
+```
+
+The resulting CSV files are used by the frontend to allow filtering and county-level exploration.
+
+---
+
+## Data Sources 
+
+All data comes from the North Carolina State Board of Elections:
+
+1. **Statewide Voter History (VHIS)**  
+   Records of each time a voter participated in an election  
+   https://www.ncsbe.gov/results-data/voter-history-data  
+
+2. **Statewide Voter Registration (NCVOTER)**  
+   One record per registered voter, including demographic fields  
+   https://www.ncsbe.gov/results-data/voter-registration-data  
+
+3. **Historical Voter Registration Statistics**  
+   Registered voter totals by demographic group at the time of each election  
+   https://www.ncsbe.gov/results-data/voter-registration-data  
+
+---
+
+## How It Works 
+
+At a high level:
+
+Using DuckDB:
+
+- Voter history is joined to voter registration on `NCID`
+- Ballots cast are grouped by:
+  - county
+  - race
+  - gender
+  - ethnicity
+  - party
+- These counts are compared to historical registration totals
+- Turnout is calculated for each demographic slice
+
+The heavy lifting is done with SQL inside the build scripts.
+
+---
+
+## Project Structure 
+
+```
+data/
+  raw/
+    ncvhis/        # voter history files
+    ncvoter/       # voter registration files
+    voter_stats/   # voter_stats_YYYYMMDD.txt files
+  derived/         # DuckDB database + generated CSV outputs
+
+scripts/
+  build_demographic_turnout.py
+  build_demographic_turnout_all.py
+
+web/
+  src/data/        # generated CSVs consumed by frontend
+```
+
+### Raw Data Expectations
+
+The following structure is expected:
+
+```
+data/raw/voter_stats/
+  voter_stats_20201103.txt
+  voter_stats_20221108.txt
+  voter_stats_20241105.txt
+```
+
+Voter history and registration files should be placed in:
+
+```
+data/raw/ncvhis/
+data/raw/ncvoter/
+```
+
+These datasets can be found in the Data Sources section above. 
+
+---
+
+## Quickstart 
+
+### Prerequisites
+
+- Python 3.9+
+- `duckdb` Python package  
+
+```
+pip install duckdb
+```
+
+- Node 18+ and npm (for the web app)
+
+---
+
+### 1️⃣ Build Turnout Data
+
+Build turnout for a single election:
+
+```
 python scripts/build_demographic_turnout.py --election_mmddyyyy 11/04/2025
 ```
 
-Build combined CSV across all `data/raw/voter_stats/*.txt` files:
+Build turnout for all elections found in `data/raw/voter_stats/`:
 
-```bash
+```
 python scripts/build_demographic_turnout_all.py
 ```
 
-Run the web app:
+Outputs are written to:
 
-```bash
+- `data/derived/`
+- `web/src/data/` (for use in the frontend)
+
+---
+
+### 2️⃣ Run the Web App
+
+```
 cd web
 npm install
 npm run dev
 ```
 
----
+Then open:
 
-## Project layout 🔧
-
-- `data/raw/` - raw input files (NC VHIS, NC Voter, voter stats by demographic)
-  - `ncvhis/` and `ncvoter/` are expected subfolders
-  - `voter_stats/` should contain files named like `voter_stats_YYYYMMDD.txt`
-- `data/derived/` - outputs and intermediate DuckDB database (`nc_turnout.duckdb`) and QA CSVs
-- `scripts/` - data-processing scripts:
-  - `build_demographic_turnout.py` — builds turnout CSV for one election and writes QA files
-  - `build_demographic_turnout_all.py` — builds a combined CSV across all `voter_stats` files
-- `web/` - React + Vite frontend
-  - `web/src/data/` contains the generated CSVs used by the UI
-
-Raw data was retrieved from North Carolina State Board of Elections through these two public datasets:
-
-https://www.ncsbe.gov/results-data/voter-history-data
-
-https://www.ncsbe.gov/results-data/voter-registration-data
-
-Currently, I host this app live on this URL: https://nc-voter-turnout.vercel.app/
+http://localhost:5173
 
 ---
 
+## Example Output 📈
 
+For each election, the pipeline generates:
+
+- County-level turnout tables by demographic slice
+- Combined CSV across multiple elections (if using the “all” script)
+- QA CSVs for validation
+
+The web app allows filtering by demographic category and visual comparison across counties.
+
+---

@@ -45,6 +45,9 @@ def main():
     # ------------------------------------------------------------
     # 0) Load core tables ONCE (ncvhis_raw, ncvoter_attrs)
     # ------------------------------------------------------------
+
+    # Create a cleaned version of the voter history file with election label, voter ID (NCID), and county.
+
     con.execute("DROP TABLE IF EXISTS ncvhis_raw;")
     con.execute(
         """
@@ -63,6 +66,7 @@ def main():
                 'column12':'VARCHAR','column13':'VARCHAR','column14':'VARCHAR'
             }
         )
+        -- Remove blank rows and accidental header rows
         WHERE election_lbl IS NOT NULL
           AND length(trim(election_lbl)) > 0
           AND lower(trim(election_lbl)) != 'election_lbl'
@@ -72,6 +76,8 @@ def main():
         """,
         [args.ncvhis],
     )
+
+    # Create a cleaned voter attributes table with party, race, ethnicity, sex, birth year, and registration county.
 
     con.execute("DROP TABLE IF EXISTS ncvoter_attrs;")
     con.execute(
@@ -108,12 +114,14 @@ def main():
                 'column64':'VARCHAR','column65':'VARCHAR','column66':'VARCHAR'
             }
         )
+        -- Remove blank or header NCIDs
         WHERE ncid IS NOT NULL AND length(trim(ncid)) > 0 AND lower(trim(ncid)) != 'ncid'
         """,
         [args.ncvoter],
     )
 
-    # Output table that accumulates all elections
+    # Create final output table that will accumulate turnout data for all elections processed in this run.
+    
     con.execute("DROP TABLE IF EXISTS turnout_all;")
     con.execute(
         """
@@ -152,7 +160,9 @@ def main():
 
         print(f"\n[INFO] building election {election_iso} from {base}")
 
-        # --- Denominator from voter_stats_YYYYMMDD.txt
+        # Denominator from voter_stats_YYYYMMDD.txt
+        # Load raw voter_stats file for this election and extract demographic buckets + total registered voters.
+
         con.execute("DROP TABLE IF EXISTS voter_stats_raw;")
         con.execute(
             """
@@ -175,11 +185,14 @@ def main():
                     'column8':'VARCHAR','column9':'VARCHAR','column10':'VARCHAR','column11':'VARCHAR'
                 }
             )
+            -- Keep only rows with numeric voter totals
             WHERE TRY_CAST(replace(trim(column10), '"', '') AS BIGINT) IS NOT NULL
             """,
             [voter_stats_path],
         )
 
+        # Aggregate registered voter counts by county + demographics for this specific election (denominator of turnout).
+        
         con.execute("DROP TABLE IF EXISTS voter_stats_denominator;")
         con.execute(
             """
@@ -201,10 +214,12 @@ def main():
             [election_iso, election_mmddyyyy],
         )
 
-        # --- Numerator: voters who voted in election (dedupe NCID)
+        # Numerator: voters who voted in this election (deduplicated by NCID)
+
         con.execute("DROP TABLE IF EXISTS ncvhis_election;")
         con.execute(
             """
+            -- Filter voter history down to just this election.
             CREATE TABLE ncvhis_election AS
             SELECT county_desc, election_lbl, ncid
             FROM ncvhis_raw
@@ -213,6 +228,8 @@ def main():
             [election_mmddyyyy],
         )
 
+        # Deduplicate voters so each NCID appears only once (prevents double-counting people who voted multiple times).
+        
         con.execute("DROP TABLE IF EXISTS voted_ncids;")
         con.execute(
             """
@@ -228,6 +245,8 @@ def main():
             WHERE rn = 1
             """
         )
+
+        # Join voters who voted to their demographic attributes from the main voter file.
 
         con.execute("DROP TABLE IF EXISTS voted_joined;")
         con.execute(
@@ -247,6 +266,8 @@ def main():
               ON v.ncid = a.ncid
             """
         )
+
+        # Compute QA metrics: total voters, failed joins, and county mismatches.
 
         qa = con.execute(
             """
@@ -270,10 +291,12 @@ def main():
 
         qa_rows.append((election_iso, election_mmddyyyy, total_voted, join_mismatches, join_mismatch_rate, county_mismatches, county_mismatch_rate))
 
-        # --- Age bucket + aggregate
+        # Age bucket + aggregate
+        
         con.execute("DROP TABLE IF EXISTS voted_clean;")
         con.execute(
             """
+            -- Remove rows where voter attributes failed to join.
             CREATE TABLE voted_clean AS
             SELECT
                 reg_county_desc AS county_desc,
@@ -286,6 +309,8 @@ def main():
             WHERE reg_county_desc IS NOT NULL
             """
         )
+
+        # Convert birth year into age buckets based on the year of the election.
 
         con.execute("DROP TABLE IF EXISTS voted_with_age;")
         con.execute(
@@ -314,6 +339,8 @@ def main():
             [election_year, election_year, election_year, election_year],
         )
 
+        # Aggregate total voters (numerator) by county + demographics.
+
         con.execute("DROP TABLE IF EXISTS voted_aggregated;")
         con.execute(
             """
@@ -333,7 +360,8 @@ def main():
             [election_iso],
         )
 
-        # --- Join numerator/denominator and append to turnout_all
+        # Join registered voters (denominator) with actual voters (numerator) to compute turnout rate.
+       
         con.execute("DROP TABLE IF EXISTS turnout_buckets;")
         con.execute(
             """
@@ -368,6 +396,9 @@ def main():
     # ------------------------------------------------------------
     # 2) Export combined CSV
     # ------------------------------------------------------------
+
+    # Export final combined turnout table to CSV, sorted for readability and frontend use.
+    
     con.execute(
         """
         COPY (
@@ -390,7 +421,8 @@ def main():
     )
     print(f"\n[OK] wrote combined: {args.out_csv}")
 
-    # Optional QA summary across elections
+    # Create QA summary table to store join and county mismatch metrics across all processed elections.
+    
     qa_path = Path(args.qa_dir) / "qa_summary_ALL.csv"
     con.execute("DROP TABLE IF EXISTS qa_all_tmp;")
     con.execute(
