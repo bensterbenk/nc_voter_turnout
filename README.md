@@ -90,7 +90,6 @@ data/
   derived/         # DuckDB database + generated CSV outputs
 
 scripts/
-  build_demographic_turnout.py
   build_demographic_turnout_all.py
 
 web/
@@ -135,12 +134,6 @@ pip install duckdb
 ---
 
 ### 1️⃣ Build Turnout Data
-
-Build turnout for a single election:
-
-```
-python scripts/build_demographic_turnout.py --election_mmddyyyy 11/04/2025
-```
 
 Build turnout for all elections found in `data/raw/voter_stats/`:
 
