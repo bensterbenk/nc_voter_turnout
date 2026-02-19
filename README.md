@@ -169,14 +169,3 @@ http://localhost:5173
 
 ---
 
-## Example Output 📈
-
-For each election, the pipeline generates:
-
-- County-level turnout tables by demographic slice
-- Combined CSV across multiple elections (if using the “all” script)
-- QA CSVs for validation
-
-The web app allows filtering by demographic category and visual comparison across counties.
-
----
