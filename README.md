@@ -2,7 +2,7 @@
 
 County-level demographic turnout tables for North Carolina elections, built from publicly available data from the North Carolina State Board of Elections.
 
-🔗 **Live Demo:** https://nc-voter-turnout.vercel.app/
+**Live Demo:** https://nc-voter-turnout.vercel.app/
 
 This project:
 
